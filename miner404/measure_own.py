@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 """Our own photo-vs-render measures (written from the idea only, no rival code). numpy + PIL only.
 photo_mask: bilinear background plane fitted to the image border, soft shadow removal, closing, hole fill, largest pieces;
 refuses (None) when the mask changes much with the threshold. render_mask: non-white pixels of a white-background render."""

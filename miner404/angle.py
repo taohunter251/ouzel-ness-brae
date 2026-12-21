@@ -13,8 +13,8 @@ from . import measure_own
 
 LINE = "root.rotation.x = 15 * Math.PI / 180;"
 DEFAULT = 15
-ANGLES = (15, 22, 30)  # never below the default (lowering lost in earlier duels); no 40: near a stand-up, which lost 0W 5L 1D in R8
-MARGIN = 0.02  # outline overlap an angle must gain over the default to replace it
+ANGLES = (15, 22, 30)
+MARGIN = 0.02
 
 
 def with_angle(source: str, angle: int) -> str:
@@ -44,7 +44,7 @@ def best_angle(image: bytes, source: str, render: Callable[[str], bytes]) -> tup
         if angle == DEFAULT:
             first = mask
         elif first is not None and np.array_equal(mask, first):
-            return DEFAULT, {}  # the tilt line did not fire: not a low object
+            return DEFAULT, {}
         scores[angle] = measure_own.iou(target, mask)
     best = max(ANGLES, key=lambda a: (scores[a], -a))
     return (best if scores[best] - scores[DEFAULT] >= MARGIN else DEFAULT), scores

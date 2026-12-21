@@ -1,10 +1,4 @@
-"""Parenthesize `-x ** 2` (a SyntaxError in JavaScript) as `-(x ** 2)`, the reading of mathematics and Python.
-
-Token-level: strings, template literals, comments and regular expressions are skipped; for each `**` whose left operand
-(a postfix chain: name, number, string, (..), [..], .name, ?.name, call, index) follows a unary operator
-(- + ! ~ typeof void delete await), the operand and the whole right side (unary prefixes, a postfix chain, further `**`)
-are wrapped in parentheses. Text outside the inserted parentheses is never changed.
-"""
+"""Handle unary operators preceding JavaScript exponentiation."""
 from __future__ import annotations
 
 import re
@@ -23,7 +17,7 @@ def _tokens(src: str) -> list[tuple[str, int, int]] | None:
     """(kind, start, end) for every token; None when the source cannot be scanned (left unchanged)."""
     out: list[tuple[str, int, int]] = []
     i, n = 0, len(src)
-    braces: list[str] = []  # "{" for a block, "`" for a template substitution
+    braces: list[str] = []
 
     def ends_operand() -> bool:
         if not out:
@@ -38,7 +32,7 @@ def _tokens(src: str) -> list[tuple[str, int, int]] | None:
 
     while i < n:
         c = src[i]
-        if c in " \t\r\n﻿   ":
+        if c in " \t\r\n\ufeff\xa0\u2028\u2029":
             i += 1
             continue
         if src.startswith("//", i):
@@ -80,7 +74,7 @@ def _tokens(src: str) -> list[tuple[str, int, int]] | None:
                 out.append(("tmpl", i, j + 1))
                 i = j + 1
             else:
-                out.append(("tmplh", i, j + 2))  # a template part ending in ${: an expression follows
+                out.append(("tmplh", i, j + 2))
                 braces.append("`")
                 i = j + 2
             continue
@@ -120,7 +114,7 @@ def _tokens(src: str) -> list[tuple[str, int, int]] | None:
         for p in _PUNCT:
             if src.startswith(p, i):
                 if p == "?." and i + 2 < n and src[i + 2].isdigit():
-                    continue  # a ? .5 : b
+                    continue
                 if p == "{":
                     braces.append("{")
                 elif p == "}":
@@ -176,7 +170,7 @@ def _operand_start(toks, src, k):
             j = o
             prev = src[toks[j - 1][1]:toks[j - 1][2]] if j > 0 else ""
             pk = toks[j - 1][0] if j > 0 else ""
-            # a call or index continues the chain to its callee
+
             if j > 0 and t in (")", "]") and src[toks[j][1]:toks[j][2]] in ("(", "[", "?.(", "?.[") and (
                     (pk == "word" and prev not in _KEYWORDS_BEFORE_EXPR and prev not in _UNARY_WORDS)
                     or prev in (")", "]") or pk in ("str", "tmpl")):
