@@ -27,7 +27,6 @@ def to_jpeg(image: Image.Image | bytes) -> bytes:
 
 
 def zoomed_views(grid: bytes, columns: int = 2, rows: int = 2, paint: bytes | None = None) -> list[bytes]:
-    """Close-ups framed on the white render `grid`; cut from `paint` (the same views on another background) when given."""
     image = Image.open(io.BytesIO(grid)).convert("RGB")
     pixels = np.asarray(image)
     width, height = image.width // columns, image.height // rows
@@ -89,7 +88,6 @@ def object_closeup(image: bytes) -> bytes | None:
 
 
 def photo_background(image: bytes) -> str | None:
-    """bg (12-08): the photo's background colour as a hex string (median of a 16-pixel border), or None when it is near white."""
     rgb = np.asarray(Image.open(io.BytesIO(image)).convert("RGB"), dtype=np.uint8)
     border = np.concatenate([rgb[:16].reshape(-1, 3), rgb[-16:].reshape(-1, 3), rgb[:, :16].reshape(-1, 3), rgb[:, -16:].reshape(-1, 3)])
     colour = np.median(border, axis=0).astype(int)
@@ -99,7 +97,6 @@ def photo_background(image: bytes) -> str | None:
 
 
 def object_square(image: bytes) -> Image.Image:
-    """sbs (12-08): a square crop of the photo around the object (8% padding), or the whole photo when no object is found."""
     photo = Image.open(io.BytesIO(image)).convert("RGB")
     small = np.asarray(photo.resize((256, 256), Image.Resampling.BILINEAR), dtype=np.float32)
     border = np.concatenate([small[0], small[-1], small[:, 0], small[:, -1]])
@@ -116,48 +113,9 @@ def object_square(image: bytes) -> Image.Image:
 
 
 def side_by_side(photo: Image.Image, view: bytes) -> bytes:
-    """sbs: [photo crop | module view] at the same size, 6 px white gap."""
     right = Image.open(io.BytesIO(view)).convert("RGB")
     size = right.height
     left = photo.resize((size, size), Image.Resampling.LANCZOS)
     sheet = Image.new("RGB", (2 * size + 6, size), (255, 255, 255))
     sheet.paste(left, (0, 0)); sheet.paste(right.resize((size, size)), (size + 6, 0))
     return to_jpeg(sheet)
-
-
-def texture_regions(photo: Image.Image) -> tuple[bytes, str] | None:
-    """Find two nonoverlapping windows with sustained interior detail."""
-    w, h = photo.size
-    if min(w, h) < 320:
-        return None
-    size = 192
-    a = np.asarray(photo.convert("RGB").resize((size, size), Image.Resampling.LANCZOS), dtype=np.float32)
-    rim = np.concatenate((a[0], a[-1], a[:, 0], a[:, -1]))
-    mask = np.sum((a - np.median(rim, axis=0)) ** 2, axis=2) > 30 ** 2
-    energy = np.zeros((size, size), dtype=np.float32)
-    for axis in (0, 1):
-        for shift in (1, -1):
-            other = np.roll(a, shift, axis=axis)
-            edge = np.sqrt(np.mean((a - other) ** 2, axis=2))
-            energy += np.minimum(48, np.maximum(0, edge - 8)) * mask * np.roll(mask, shift, axis=axis)
-    energy[[0, -1], :] = energy[:, [0, -1]] = 0
-    side = size // 3
-    area = np.pad(energy.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
-    score = area[side:, side:] - area[side:, :-side] - area[:-side, side:] + area[:-side, :-side]
-    peaks = []
-    for _ in range(2):
-        y, x = map(int, np.unravel_index(np.argmax(score), score.shape))
-        if score[y, x] < side * side * 2:
-            break
-        peaks.append((x, y))
-        score[max(0, y - side + 1):y + side, max(0, x - side + 1):x + side] = -1
-    if not peaks:
-        return None
-    cells = []
-    sheet = Image.new("RGB", (448 * len(peaks) + 6 * (len(peaks) - 1), 448), "white")
-    for i, (x, y) in enumerate(peaks):
-        box = (x*w//size, y*h//size, (x+side)*w//size, (y+side)*h//size)
-        tile = photo.crop(box).resize((448, 448), Image.Resampling.LANCZOS)
-        sheet.paste(tile, (i * 454, 0))
-        cells.append(f"({(x+side//2)/size:.0%} across, {(y+side//2)/size:.0%} down)")
-    return to_jpeg(sheet), ", ".join(cells)

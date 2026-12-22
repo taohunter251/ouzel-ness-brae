@@ -1,6 +1,3 @@
-"""Per-object tilt for low objects: the angle whose level front view outline matches the photo's outline best.
-No model call. Only the 15 degree tilt line of the chain wrapper is changed, and only when another angle leads clearly."""
-
 from __future__ import annotations
 
 import io
@@ -27,8 +24,6 @@ def _mask(png: bytes) -> np.ndarray:
 
 
 def best_angle(image: bytes, source: str, render: Callable[[str], bytes]) -> tuple[int, dict[int, float]]:
-    """(angle, scores). DEFAULT when the source has no single tilt line, the object is not low (the line does not fire),
-    the photo outline is unusable, or no angle leads the default by MARGIN."""
     if source.count(LINE) != 1:
         return DEFAULT, {}
     photo = measure_own.photo_mask(image)
