@@ -206,6 +206,17 @@ def speed_repair(loops: list[tuple[str | None, int]], source: str) -> str:
     return SPEED_REPAIR.format(loops="\n".join(lines) if lines else "- (see the texture functions)", source=source)
 
 
+VERTEX_NOTE = """
+
+Vertex budget: a version of this module was rejected for {count:,} vertices. The limit is {limit:,} for the whole module,
+and the current module is close to it. Stay below {goal:,}: where you add geometry, take as many vertices away elsewhere by
+lowering segment counts, first in hidden, tiny or needlessly dense parts. Do not drop or flatten a visible part for this."""
+
+
+def vertex_note(count: int, limit: int, goal: int) -> str:
+    return VERTEX_NOTE.format(count=count, limit=limit, goal=goal)
+
+
 def vertex_repair(count: int, limit: int, goal: int, source: str) -> str:
     return VERTEX_REPAIR.format(count=count, limit=limit, goal=goal, cut=(100 * (count - goal) + count - 1) // count,
                                 source=source)
@@ -403,7 +414,7 @@ _GRID_ITEM_DARK = """5. The grid: every part must stay recognizable and keep its
 
 
 def rewrite_template(kind: str, keep_dark: bool) -> str:
-    text = {"full": REWRITE, "patch": REWRITE_PATCH}[kind]
+    text = {"full": REWRITE, "patch": REWRITE_PATCH, "lines": REWRITE_LINES}[kind]
     return text.replace(_GRID_ITEM, _GRID_ITEM_DARK, 1) if keep_dark else text
 
 
@@ -515,3 +526,33 @@ export default function generate(THREE) {
   return root;
 }
 ```"""
+
+
+_SEARCH_FORMAT = REWRITE_PATCH[REWRITE_PATCH.index("<<<<<<< SEARCH"):REWRITE_PATCH.index("If most of the module has to change")]
+_LINES_FORMAT = """<<<<<<< LINES 120-134
+(how line 120 starts, at most 30 characters)
+(how line 134 starts, at most 30 characters)
+=======
+(the lines that replace lines 120 to 134)
+>>>>>>> REPLACE
+Every line of the current module below starts with its number and a bar. The numbers are not part of the code: leave them
+out of the replacement lines. Both numbers are included in the range, and they always mean the module as printed here,
+whatever the other blocks do. For a single line write LINES 120 and one quoted start. Ranges must not overlap. Do not
+copy the old lines beyond the quoted starts. An empty replacement deletes the lines. To add code after line 120, replace
+line 120 with itself followed by the new lines. Keep the ranges tight: one block for each place that changes.
+"""
+REWRITE_LINES = REWRITE_PATCH.replace(_SEARCH_FORMAT, _LINES_FORMAT, 1)
+assert REWRITE_LINES != REWRITE_PATCH and "SEARCH" not in REWRITE_LINES
+
+
+FIRST_MODULE_ONLY = ("Essential patterns", "Complete example", "Failure codes")
+
+
+def edit_rules(instructions: str) -> str:
+    """The rules without the sections that only help to write a first module; an edit starts from a module that already runs."""
+    head, *sections = instructions.split("\n## ")
+    return "\n## ".join([head, *(part for part in sections if not part.startswith(FIRST_MODULE_ONLY))])
+
+
+def lines_instructions(instructions: str) -> str:
+    return edit_rules(patch_instructions(instructions)).replace("SEARCH/REPLACE edit blocks", "LINES/REPLACE edit blocks")
