@@ -23,7 +23,7 @@ from openai.types.responses import Response, ResponseInputParam
 from openai.types.responses.response_create_params import ResponseCreateParamsBase
 from witness_client import ExchangePending, RenderOptions, RenderRejected, RenderUnavailable, WitnessError
 
-from . import angle, camera, chooser, compare, geocost, lean, lenient, likeness, measure_own, patch, pitch_view, photo, prompts, texcost
+from . import angle, camera, chooser, compare, geocost, lean, lenient, likeness, measure_own, outline, patch, pitch_view, photo, prompts, texcost
 from .tiltpick import add_mid_tilt
 from .codefix import fix_module
 from .powfix import fix_unary_pow
@@ -173,6 +173,7 @@ MID_TILT_VIEW = RenderOptions(thetas=(0, 0, 0, 0, 0), phis=(0, -10, -20, -30, -4
 FRONT_JUDGE = RenderOptions(thetas=(30, 330, 0, 0), phis=(0, 0, 15, -30), img_size=1024, gap=0, bg_color="ffffff",
                             lighting="neutral")
 LEAN_VIEW = replace(FRONT_JUDGE, img_size=512)
+LEVEL_VIEW = replace(FRONT_JUDGE, thetas=(0,), phis=(0,), img_size=384)
 LEAN_SIZE_VIEW = RenderOptions(thetas=(0, 90), phis=(0, 0), img_size=256, cam_radius=80.0, cam_fov_deg=0.93, gap=0, bg_color="ffffff",
                                lighting="neutral")
 LEAN_ID = 9962
@@ -822,6 +823,7 @@ class Step:
     patch: bool = False
     info: tuple[str, ...] = ()
     nudge: str = ""
+    if_off: str = ""
     gate_views: int = 2
     anew: bool = False
     numbered: bool = False
@@ -1981,10 +1983,10 @@ class Pipeline:
 
 
     def read_text(self, pool: ThreadPoolExecutor) -> str:
-        content = [{"type": "input_text", "text": prompts.TR_USER}, self.target, *self.closeup]
-        first = [{"type": "input_text", "text": prompts.TR_USER + prompts.TR_KIND}, self.target, *self.closeup]
         plain = Image.open(io.BytesIO(self.image)).size == (1328, 1328)
         self.organic = plain
+        content = [{"type": "input_text", "text": prompts.TR_USER}, self.target, *self.closeup]
+        first = [{"type": "input_text", "text": prompts.TR_USER + prompts.TR_KIND}, self.target, *self.closeup]
         call = Call(TEXT_READ_ID, SOL, prompts.TR_SYSTEM, first, "high", 16384, text=prompts.tr_kind_schema())
         try:
             reply = self.run_stage(pool, [call])[0]
@@ -2101,6 +2103,13 @@ class Pipeline:
             self.best_so_far = winner.source
             return self.fitted_last(winner, plan)
 
+    def outline_off(self, draft: Candidate) -> bool:
+        try:
+            front = self.renderer.render(draft.source, LEVEL_VIEW)
+        except (RenderRejected, RenderUnavailable, WitnessError, ExchangePending):
+            return True
+        return outline.off(self.image, front)
+
     def shown(self, source: str) -> bytes | None:
         try:
             front = self.renderer.render(source, LEAN_VIEW)
@@ -2214,6 +2223,8 @@ class Pipeline:
             self.gate_notes = self.draft_review_notes(pool, draft, line)
             survivors = [draft]
             for index, step in enumerate(path):
+                if step.if_off and self.outline_off(draft):
+                    step = replace(step, nudge=step.nudge + step.if_off)
                 guarded = step.rewrites and (line or self.plan.own_edits)
                 if self.renderer.over(CHAIN_ROOM) or (guarded and not self.late_edit_fits(step, survivors[0])):
                     break
